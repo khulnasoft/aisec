@@ -1,0 +1,189 @@
+{
+  "name": "aisec-security",
+  "displayName": "AISec Security",
+  "description": "AI-powered security analysis and safe fixes for your code",
+  "version": "1.0.0",
+  "publisher": "aisec",
+  "engines": {
+    "vscode": "^1.74.0"
+  },
+  "categories": [
+    "Linters",
+    "Other"
+  ],
+  "keywords": [
+    "security",
+    "ai",
+    "vulnerability",
+    "static analysis",
+    "fix",
+    "remediation"
+  ],
+  "activationEvents": [
+    "onLanguage:python",
+    "onLanguage:typescript",
+    "onLanguage:javascript"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "aisec.scanFile",
+        "title": "Scan Current File for Security Issues",
+        "icon": "$(shield)"
+      },
+      {
+        "command": "aisec.explainFinding",
+        "title": "Explain Security Finding",
+        "icon": "$(info)"
+      },
+      {
+        "command": "aisec.applyFix",
+        "title": "Apply Security Fix",
+        "icon": "$(check)"
+      },
+      {
+        "command": "aisec.showSecurityPanel",
+        "title": "Show Security Panel",
+        "icon": "$(shield)"
+      }
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "aisecSecurityPanel",
+          "name": "AISec Security",
+          "when": "aisec:hasFindings"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "aisec",
+          "title": "AISec Security",
+          "icon": "media/aisec-icon.svg"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "AISec Security",
+      "properties": {
+        "aisec.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable AISec security analysis"
+        },
+        "aisec.serverUrl": {
+          "type": "string",
+          "default": "http://localhost:8004",
+          "description": "AISec server URL"
+        },
+        "aisec.autoScan": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically scan files on save"
+        },
+        "aisec.severityLevel": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ],
+          "default": "medium",
+          "description": "Minimum severity level to report"
+        },
+        "aisec.showSquiggles": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show security squiggles in the editor"
+        }
+      }
+    },
+    "menus": {
+      "editor/context": [
+        {
+          "command": "aisec.scanFile",
+          "group": "aisec",
+          "when": "editorLangId =~ /python|typescript|javascript/"
+        },
+        {
+          "command": "aisec.explainFinding",
+          "group": "aisec",
+          "when": "aisec:hasFindingAtCursor"
+        },
+        {
+          "command": "aisec.applyFix",
+          "group": "aisec",
+          "when": "aisec:hasFindingAtCursor"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "aisec.scanFile",
+          "when": "editorLangId =~ /python|typescript|javascript/"
+        },
+        {
+          "command": "aisec.explainFinding",
+          "when": "aisec:hasFindingAtCursor"
+        },
+        {
+          "command": "aisec.applyFix",
+          "when": "aisec:hasFindingAtCursor"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "aisec.showSecurityPanel",
+          "when": "view == aisecSecurityPanel"
+        }
+      ]
+    },
+    "codeActions": [
+      {
+        "kind": "quickfix",
+        "title": "Apply AISec Security Fix",
+        "when": "aisec:hasFindingAtCursor",
+        "command": "aisec.applyFix"
+      },
+      {
+        "kind": "quickfix",
+        "title": "Explain Security Issue",
+        "when": "aisec:hasFindingAtCursor",
+        "command": "aisec.explainFinding"
+      }
+    ],
+    "icons": {
+      "aisec": {
+        "description": "AISec Security Icon",
+        "default": {
+          "fontPath": "media/aisec.woff",
+          "fontCharacter": "\\E001"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "pretest": "npm run compile && npm run lint",
+    "lint": "eslint src --ext ts",
+    "test": "node ./out/test/runTest.js",
+    "package": "npx @vscode/vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "16.x",
+    "@types/vscode": "^1.74.0",
+    "@typescript-eslint/eslint-plugin": "^5.45.0",
+    "@typescript-eslint/parser": "^5.45.0",
+    "@vscode/vsce": "^3.7.1",
+    "eslint": "^8.28.0",
+    "typescript": "^4.9.4"
+  },
+  "dependencies": {
+    "axios": "^1.6.0"
+  }
+}

@@ -1,0 +1,364 @@
+version: '3.8'
+
+services:
+  # PostgreSQL with pgvector for Knowledge Graph
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: aisec
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init_db.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Redis for caching (optional)
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Semgrep Service
+  semgrep-service:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.semgrep
+    environment:
+      - PYTHONPATH=/app
+    ports:
+      - "8002:8002"
+    depends_on:
+      - postgres
+    volumes:
+      - ./examples:/app/examples:ro
+      - ./services:/app/services:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Knowledge Graph Service
+  knowledge-graph:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.kg
+    environment:
+      - DATABASE_URL=postgresql://postgres:password@postgres:5432/aisec
+      - PYTHONPATH=/app
+    ports:
+      - "8003:8003"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./services:/app/services:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8003/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Real LLM Analysis Service
+  llm-analysis:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.llm
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - PYTHONPATH=/app
+    ports:
+      - "8005:8005"
+    volumes:
+      - ./services:/app/services:ro
+      - ./examples:/app/examples:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8005/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Hybrid Analysis Service
+  hybrid-analysis:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.hybrid
+    environment:
+      - SEMGREP_SERVICE=http://semgrep-service:8002
+      - ANALYSIS_SERVICE=http://llm-analysis:8005
+      - KG_SERVICE=http://knowledge-graph:8003
+      - PYTHONPATH=/app
+    ports:
+      - "8004:8004"
+    depends_on:
+      - semgrep-service
+      - llm-analysis
+      - knowledge-graph
+    volumes:
+      - ./services:/app/services:ro
+      - ./examples:/app/examples:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8004/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Risk Scoring Service
+  risk-scoring:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.risk
+    environment:
+      - KG_SERVICE=http://knowledge-graph:8003
+      - LLM_SERVICE=http://llm-analysis:8005
+      - PYTHONPATH=/app
+    ports:
+      - "8007:8007"
+    depends_on:
+      - knowledge-graph
+      - llm-analysis
+    volumes:
+      - ./services:/app/services:ro
+      - ./examples:/app/examples:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8007/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Policy Engine Service
+  policy-engine:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.policy
+    environment:
+      - PYTHONPATH=/app
+    ports:
+      - "8008:8008"
+    volumes:
+      - ./services:/app/services:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8008/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Real AST Parser Service
+  ast-parser:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.ast
+    environment:
+      - PYTHONPATH=/app
+    ports:
+      - "8009:8009"
+    volumes:
+      - ./services:/app/services:ro
+      - ./examples:/app/examples:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8009/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Fix Engine Service
+  fix-engine:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.fix
+    environment:
+      - LLM_SERVICE=http://llm-analysis:8005
+      - AST_SERVICE=http://ast-parser:8009
+      - PYTHONPATH=/app
+    ports:
+      - "8011:8011"
+    depends_on:
+      - llm-analysis
+      - ast-parser
+    volumes:
+      - ./services:/app/services:ro
+      - ./examples:/app/examples:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8011/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Model Distillation Service
+  model-distillation:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.distillation
+    environment:
+      - CLAUDE_SERVICE=http://llm-analysis:8005
+      - DATASET_PATH=/app/data/fixes_dataset.jsonl
+      - FINE_TUNED_MODEL_PATH=/app/models
+      - PYTHONPATH=/app
+    ports:
+      - "8013:8013"
+    depends_on:
+      - llm-analysis
+    volumes:
+      - ./services:/app/services:ro
+      - ./data:/app/data
+      - ./models:/app/models
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8013/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Agent Guardrails Service
+  agent-guardrails:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.agent
+    environment:
+      - KG_SERVICE=http://knowledge-graph:8003
+      - LLM_SERVICE=http://llm-analysis:8005
+      - PYTHONPATH=/app
+    ports:
+      - "8014:8014"
+    depends_on:
+      - knowledge-graph
+      - llm-analysis
+    volumes:
+      - ./services:/app/services:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8014/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Adversarial Agent Service
+  adversarial-agent:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.adversarial
+    environment:
+      - FIX_ENGINE_SERVICE=http://fix-engine:8011
+      - LLM_SERVICE=http://llm-analysis:8005
+      - HYBRID_SERVICE=http://hybrid-analysis:8004
+      - PYTHONPATH=/app
+    ports:
+      - "8016:8016"
+    depends_on:
+      - fix-engine
+      - llm-analysis
+      - hybrid-analysis
+    volumes:
+      - ./services:/app/services:ro
+      - ./examples:/app/examples:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8016/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # AI-Enhanced SCA Service
+  supply-chain-scanner:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.sca
+    environment:
+      - MODEL_REGISTRY_SERVICE=http://localhost:8017
+      - PYTHONPATH=/app
+    ports:
+      - "8018:8018"
+    volumes:
+      - ./services:/app/services:ro
+      - ./examples:/app/examples:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8018/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # CISO Command Center
+  governance-dashboard:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.governance
+    environment:
+      - HYBRID_SERVICE=http://hybrid-analysis:8004
+      - POLICY_SERVICE=http://policy-engine:8008
+      - KG_SERVICE=http://knowledge-graph:8003
+      - PYTHONPATH=/app
+    ports:
+      - "8019:8019"
+    depends_on:
+      - hybrid-analysis
+      - policy-engine
+      - knowledge-graph
+    volumes:
+      - ./services:/app/services:ro
+      - ./examples:/app/examples:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8019/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # GitHub Integration Service
+  github-integration:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.github
+    environment:
+      - GITHUB_TOKEN=${GITHUB_TOKEN}
+      - GITHUB_WEBHOOK_SECRET=${GITHUB_WEBHOOK_SECRET}
+      - HYBRID_SERVICE=http://hybrid-analysis:8004
+      - RISK_SCORING_SERVICE=http://risk-scoring:8007
+      - POLICY_ENGINE_SERVICE=http://policy-engine:8008
+      - ADVERSARIAL_SERVICE=http://adversarial-agent:8016
+      - SCA_SERVICE=http://supply-chain-scanner:8018
+      - GOVERNANCE_SERVICE=http://governance-dashboard:8019
+      - PYTHONPATH=/app
+    ports:
+      - "8006:8006"
+    depends_on:
+      - hybrid-analysis
+      - risk-scoring
+      - policy-engine
+    volumes:
+      - ./services:/app/services:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8006/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Nginx reverse proxy (optional)
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - semgrep-service
+      - knowledge-graph
+      - llm-analysis
+      - hybrid-analysis
+      - github-integration
+
+volumes:
+  postgres_data:
+
+networks:
+  default:
+    name: aisec-network

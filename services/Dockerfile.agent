@@ -1,0 +1,31 @@
+FROM python:3.11-slim
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Set working directory
+WORKDIR /app
+
+# Copy requirements and install Python dependencies
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+# Copy service files
+COPY services/agent_guardrails.py .
+COPY services/ .
+
+# Create non-root user
+RUN useradd -m -u 1000 aisec && chown -R aisec:aisec /app
+USER aisec
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8014/health || exit 1
+
+# Expose port
+EXPOSE 8014
+
+# Run the service
+CMD ["python", "agent_guardrails.py"]

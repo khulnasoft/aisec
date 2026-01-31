@@ -1,0 +1,351 @@
+# AISec Platform Data Residency Configuration
+# Supports on-premises and VPC deployment for enterprise customers
+
+version: "3.8"
+
+# Data Residency Modes
+data_residency:
+  # Mode: cloud, vpc, on-prem, air-gapped
+  mode: "on-prem"
+  
+  # Geographic restrictions
+  geographic_boundaries:
+    enabled: true
+    allowed_regions: ["us-east-1", "us-west-2", "eu-west-1"]
+    data_locality: "strict"  # strict, preferred, none
+  
+  # Data classification
+  classification:
+    public:
+      storage: "local"
+      encryption: "aes256"
+      retention: "365d"
+    
+    internal:
+      storage: "local"
+      encryption: "aes256"
+      retention: "730d"
+    
+    confidential:
+      storage: "local"
+      encryption: "aes256"
+      retention: "2555d"
+    
+    restricted:
+      storage: "local"
+      encryption: "aes256"
+      retention: "permanent"
+      access_controls: "mfa+rbac"
+
+# On-Premises Deployment Configuration
+on_premises:
+  # Infrastructure requirements
+  infrastructure:
+    min_cpu_cores: 16
+    min_memory_gb: 64
+    min_storage_gb: 500
+    network_isolation: true
+    
+  # Model hosting
+  models:
+    # Local model storage
+    storage_path: "/opt/aisec/models"
+    
+    # Distilled models for local inference
+    distilled_models:
+      - name: "llama-3.1-8b-sec-distilled"
+        version: "1.0.0"
+        size_gb: 8
+        checksum: "sha256:abc123..."
+        
+      - name: "mistral-7b-sec-distilled"
+        version: "1.0.0"
+        size_gb: 7
+        checksum: "sha256:def456..."
+    
+    # Model loading configuration
+    loading:
+      lazy_loading: true
+      memory_optimization: true
+      gpu_acceleration: false  # CPU-only for air-gapped
+    
+  # Data storage
+  storage:
+    # Local database
+    database:
+      type: "postgresql"
+      host: "localhost"
+      port: 5432
+      name: "aisec_platform"
+      encryption: "tls"
+      
+    # File storage
+    files:
+      type: "local"
+      path: "/opt/aisec/data"
+      encryption: "aes256"
+      backup:
+        enabled: true
+        schedule: "0 2 * * *"
+        retention: "30d"
+        
+    # Knowledge graph storage
+    knowledge_graph:
+      type: "neo4j"
+      host: "localhost"
+      port: 7687
+      encryption: "tls"
+
+# VPC Deployment Configuration
+vpc:
+  # Network configuration
+  network:
+    vpc_cidr: "10.0.0.0/16"
+    subnet_cidrs:
+      - "10.0.1.0/24"  # Application tier
+      - "10.0.2.0/24"  # Database tier
+      - "10.0.3.0/24"  # Model inference tier
+      
+    # Security groups
+    security_groups:
+      app_sg:
+        inbound:
+          - port: 443
+            protocol: "tcp"
+            source: "0.0.0.0/0"
+          - port: 80
+            protocol: "tcp"
+            source: "0.0.0.0/0"
+        outbound:
+          - port: 443
+            protocol: "tcp"
+            destination: "0.0.0.0/0"
+            
+      db_sg:
+        inbound:
+          - port: 5432
+            protocol: "tcp"
+            source: "sg-app"
+        outbound: []
+        
+      model_sg:
+        inbound:
+          - port: 8080
+            protocol: "tcp"
+            source: "sg-app"
+        outbound: []
+  
+  # AWS-specific configuration
+  aws:
+    region: "us-east-1"
+    availability_zones: ["us-east-1a", "us-east-1b"]
+    
+    # IAM roles
+    iam_roles:
+      aisec_app_role:
+        policies:
+          - "AWSLambdaVPCAccessExecutionRole"
+          - "AmazonS3ReadOnlyAccess"
+          
+      aisec_model_role:
+        policies:
+          - "AmazonEC2ContainerServiceforEC2Role"
+          - "AmazonS3ReadOnlyAccess"
+    
+    # KMS encryption
+    kms:
+      key_id: "alias/aisec-platform"
+      encryption_context:
+        purpose: "aisec-data-protection"
+        environment: "${DEPLOYMENT_ENV}"
+
+# Air-Gapped Deployment
+air_gapped:
+  # Complete offline operation
+  offline_mode: true
+  
+  # Package management
+  packages:
+    # Pre-downloaded dependencies
+    dependencies_path: "/opt/aisec/packages"
+    
+    # Local package repository
+    local_repo:
+      enabled: true
+      path: "/opt/aisec/local-repo"
+      
+  # Update mechanism
+  updates:
+    # Signed updates only
+    verification:
+      required_signatures: ["aisec-security", "customer-security"]
+      
+    # Update transport
+    transport:
+      method: "sneakernet"  # Physical media transfer
+      validation: "checksum+signature"
+      
+  # External communication
+  external_communication:
+    # Completely disabled
+    internet_access: false
+    api_calls: false
+    telemetry: false
+    
+    # Optional: Secure one-way updates
+    one_way_updates:
+      enabled: false
+      method: "encrypted_usb"
+      validation: "multi_signature"
+
+# Security Configuration
+security:
+  # Encryption at rest
+  encryption_at_rest:
+    algorithm: "aes256"
+    key_rotation: "90d"
+    key_source: "local"  # local, aws-kms, azure-keyvault
+    
+  # Encryption in transit
+  encryption_in_transit:
+    tls_version: "1.3"
+    cipher_suites:
+      - "TLS_AES_256_GCM_SHA384"
+      - "TLS_CHACHA20_POLY1305_SHA256"
+      - "TLS_AES_128_GCM_SHA256"
+    
+  # Access controls
+  access_controls:
+    # Multi-factor authentication
+    mfa:
+      required: true
+      methods: ["totp", "hardware_key"]
+      
+    # Role-based access control
+    rbac:
+      enabled: true
+      default_role: "readonly"
+      
+    # Session management
+    sessions:
+      timeout: "8h"
+      max_concurrent: 3
+      secure_cookies: true
+
+# Compliance Configuration
+compliance:
+  # Audit logging
+  audit_logging:
+    enabled: true
+    retention: "7y"
+    format: "json"
+    fields:
+      - "timestamp"
+      - "user_id"
+      - "action"
+      - "resource"
+      - "result"
+      - "ip_address"
+      - "user_agent"
+      
+  # Data retention policies
+  retention_policies:
+    vulnerability_data: "7y"
+    audit_logs: "7y"
+    user_data: "2y"
+    system_logs: "1y"
+    
+  # Compliance frameworks
+  frameworks:
+    soc2:
+      enabled: true
+      controls: ["security", "availability", "confidentiality"]
+      
+    iso27001:
+      enabled: true
+      controls: ["A.12", "A.13", "A.14"]
+      
+    gdpr:
+      enabled: true
+      data_processing: "explicit_consent"
+      data_subject_rights: true
+
+# Monitoring and Observability
+monitoring:
+  # Metrics collection
+  metrics:
+    enabled: true
+    collection_interval: "30s"
+    storage: "local"
+    
+  # Logging
+  logging:
+    level: "info"
+    format: "json"
+    rotation: "daily"
+    retention: "30d"
+    
+  # Health checks
+  health_checks:
+    enabled: true
+    endpoints:
+      - "/health"
+      - "/health/models"
+      - "/health/database"
+      
+  # Alerting
+  alerting:
+    enabled: true
+    channels:
+      - type: "email"
+        recipients: ["security@company.com"]
+      - type: "slack"
+        webhook: "${SLACK_WEBHOOK_URL}"
+
+# Performance Configuration
+performance:
+  # Model inference
+  model_inference:
+    batch_size: 32
+    max_concurrent_requests: 100
+    timeout: "30s"
+    
+  # Caching
+  caching:
+    enabled: true
+    type: "redis"
+    ttl: "1h"
+    max_memory: "4gb"
+    
+  # Resource limits
+  resource_limits:
+    cpu_limit: "16"
+    memory_limit: "64Gi"
+    disk_limit: "500Gi"
+
+# Backup and Disaster Recovery
+backup:
+  # Automated backups
+  automated:
+    enabled: true
+    schedule: "0 2 * * *"
+    retention: "30d"
+    
+  # Backup destinations
+  destinations:
+    - type: "local"
+      path: "/opt/aisec/backups"
+    - type: "s3"
+      bucket: "aisec-backups"
+      encryption: true
+      
+  # Disaster recovery
+  disaster_recovery:
+    rpo: "1h"  # Recovery Point Objective
+    rto: "4h"  # Recovery Time Objective
+    
+    # Failover configuration
+    failover:
+      enabled: true
+      automatic: false
+      health_check_interval: "30s"

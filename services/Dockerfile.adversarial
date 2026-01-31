@@ -1,0 +1,41 @@
+FROM python:3.11-slim
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    curl \
+    git \
+    python3-pytest \
+    nodejs \
+    npm \
+    && rm -rf /var/lib/apt/lists/*
+
+# Set working directory
+WORKDIR /app
+
+# Copy requirements and install Python dependencies
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+# Install testing dependencies
+RUN pip install pytest pytest-asyncio
+
+# Copy service files
+COPY services/adversarial_agent.py .
+COPY services/ .
+
+# Create directories for test files
+RUN mkdir -p /app/tests
+
+# Create non-root user
+RUN useradd -m -u 1000 aisec && chown -R aisec:aisec /app
+USER aisec
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8016/health || exit 1
+
+# Expose port
+EXPOSE 8016
+
+# Run the service
+CMD ["python", "adversarial_agent.py"]

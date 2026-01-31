@@ -1,0 +1,17 @@
+langgraph>=0.0.40
+langchain>=0.1.0
+langchain-openai>=0.0.5
+anthropic>=0.7.0
+tree-sitter>=0.20.4
+tree-sitter-python>=0.20.4
+tree-sitter-typescript>=0.20.3
+psycopg2-binary>=2.9.7
+pgvector>=0.2.3
+pydantic>=2.0.0
+fastapi>=0.104.0
+uvicorn>=0.24.0
+pyyaml>=6.0.1
+gitpython>=3.1.40
+semgrep>=1.45.0
+httpx>=0.25.0
+numpy>=1.24.0

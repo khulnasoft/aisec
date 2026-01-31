@@ -1,0 +1,218 @@
+# AISec Configuration File - Week 3 Policy-as-Code
+# This file defines policies for security scanning and automated decisions
+
+# Minimum severity level to report
+blocking_severity: high
+
+# Languages to scan
+languages:
+  - python
+  - typescript
+
+# Scan settings
+scan:
+  # Ignore patterns
+  ignore_patterns:
+    - "*/test_*"
+    - "*/tests/*"
+    - "*/__pycache__/*"
+    - "*/node_modules/*"
+    - "*/vendor/*"
+  
+  # Maximum file size to scan (in MB)
+  max_file_size: 10
+
+# AI Analysis settings
+ai_analysis:
+  # Enable AI-powered analysis
+  enabled: true
+  
+  # Confidence threshold for reporting
+  confidence_threshold: 0.3
+  
+  # LLM provider (openai, anthropic)
+  provider: anthropic
+  
+  # Model to use for analysis
+  model: claude-3-5-sonnet-20241022
+
+# Risk Scoring settings
+risk_scoring:
+  # Enable advanced risk scoring
+  enabled: true
+  
+  # Sensitivity multipliers
+  sensitivity_multipliers:
+    restricted: 2.0
+    confidential: 1.5
+    internal: 1.0
+    public: 0.5
+  
+  # Reachability thresholds
+  reachability:
+    public_api: 0.8
+    internal_api: 0.5
+    internal_function: 0.2
+
+# Policy-as-Code rules
+policies:
+  # Protect restricted data - BLOCK any access without proper controls
+  - name: "Protect Restricted Data"
+    description: "Block any access to restricted/sensitive data without proper controls"
+    if: "data_sensitivity == restricted && reachability > 0.5"
+    then: "BLOCK"
+    priority: 10
+    enabled: true
+
+  # Critical risk auto-block
+  - name: "Critical Risk Blocker"
+    description: "Block any critical risk findings immediately"
+    if: "risk_level == critical"
+    then: "BLOCK"
+    priority: 20
+    enabled: true
+
+  # AI-generated high risk
+  - name: "AI Generated High Risk"
+    description: "Block high-risk findings from AI-generated code"
+    if: "sources contains ai_generated && risk_level in [high, critical]"
+    then: "BLOCK"
+    priority: 30
+    enabled: true
+
+  # Public API high risk
+  - name: "Public API High Risk"
+    description: "Block high-risk vulnerabilities in public APIs"
+    if: "reachability > 0.7 && risk_level in [high, critical]"
+    then: "BLOCK"
+    priority: 25
+    enabled: true
+
+  # Payment data protection
+  - name: "Payment Data Protection"
+    description: "Block any issues with payment/financial data"
+    if: "sensitive_patterns contains payment && risk_level in [medium, high, critical]"
+    then: "BLOCK"
+    priority: 15
+    enabled: true
+
+  # Experimental code leniency
+  - name: "Experimental Code Leniency"
+    description: "Be lenient with experimental/sandbox repositories"
+    if: "repository_name contains sandbox || repository_name contains experimental"
+    then: "NOTIFY_ONLY"
+    priority: 5
+    enabled: true
+
+  # High confidence medium risk
+  - name: "High Confidence Medium Risk"
+    description: "Warn on high-confidence medium-risk findings"
+    if: "confidence > 0.8 && risk_level == medium && reachability > 0.3"
+    then: "WARN"
+    priority: 40
+    enabled: true
+
+  # Low risk ignore
+  - name: "Low Risk Ignore"
+    description: "Ignore low-risk findings in internal code"
+    if: "risk_level == low && reachability < 0.5"
+    then: "IGNORE"
+    priority: 50
+    enabled: true
+
+  # Test code exception
+  - name: "Test Code Exception"
+    description: "Ignore findings in test files"
+    if: "file_path contains test_ || file_path contains /test/ || file_path endswith _test.py"
+    then: "IGNORE"
+    priority: 1
+    enabled: true
+
+  # Default high risk warning
+  - name: "Default High Risk Warning"
+    description: "Default policy for high-risk findings"
+    if: "risk_level in [high, critical]"
+    then: "WARN"
+    priority: 90
+    enabled: true
+
+  # Default medium risk notify
+  - name: "Default Medium Risk Notify"
+    description: "Default policy for medium-risk findings"
+    if: "risk_level == medium"
+    then: "NOTIFY_ONLY"
+    priority: 95
+    enabled: true
+
+# Human-in-the-loop settings
+human_in_the_loop:
+  # Enable Slack/Teams integration
+  enabled: true
+  
+  # Conditions for human triage
+  triage_conditions:
+    - "risk_level == high && confidence < 0.7"
+    - "risk_level == critical && confidence < 0.8"
+    - "sensitive_patterns contains payment && confidence < 0.9"
+  
+  # Triage urgency levels
+  urgency_mapping:
+    critical: "critical"
+    high: "high"
+    medium: "medium"
+    low: "low"
+
+# Reporting settings
+reporting:
+  # Output format (table, json, yaml)
+  format: table
+  
+  # Include code snippets in report
+  include_snippets: true
+  
+  # Maximum number of findings to report
+  max_findings: 50
+  
+  # Include exploit commands for critical findings
+  include_exploits: true
+
+# Integration settings
+integrations:
+  # GitHub integration
+  github:
+    # Enable GitHub PR comments
+    enabled: false
+    
+    # Auto-comment on PRs
+    auto_comment: true
+    
+    # Require approval for critical findings
+    require_approval: true
+    
+    # Block PR on policy violations
+    block_on_policy_violation: true
+  
+  # Slack integration
+  slack:
+    # Enable Slack notifications
+    enabled: false
+    
+    # Channel for security alerts
+    channel: "#security-alerts"
+    
+    # Webhook URL (set in environment)
+    webhook_url: "${SLACK_WEBHOOK_URL}"
+
+# Advanced settings
+advanced:
+  # Enable real AST parsing
+  real_ast_parsing: true
+  
+  # Symbol resolution across files
+  cross_file_symbol_resolution: true
+  
+  # Code snippet optimization for LLM
+  optimize_llm_context: true
+  
+  # Exploitability simulation
+  exploit_simulation: true
